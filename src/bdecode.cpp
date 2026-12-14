@@ -108,7 +108,9 @@ namespace {
 	// should only be called for non last item in array
 	int token_source_span(bdecode_token const& t)
 	{
-		return (&t)[1].offset - t.offset;
+		// bdecode() rejects strings longer than max_string_length, so the
+		// span of a string or integer token always fits an int
+		return int((&t)[1].offset - t.offset);
 	}
 
 } // anonymous namespace
@@ -255,7 +257,7 @@ namespace aux {
 	bdecode_node::bdecode_node(bdecode_node&&) noexcept = default;
 
 	bdecode_node::bdecode_node(bdecode_token const* tokens, char const* buf
-		, int len, int idx)
+		, std::ptrdiff_t len, int idx)
 		: m_root_tokens(tokens)
 		, m_buffer(buf)
 		, m_buffer_size(len)
@@ -353,12 +355,12 @@ namespace aux {
 
 						int const v2 = k2 + tokens[k2].next_item;
 
-						int const k1_start = tokens[k1].offset + tokens[k1].start_offset();
-						int const k1_len = tokens[v1].offset - k1_start;
-						int const k2_start = tokens[k2].offset + tokens[k2].start_offset();
-						int const k2_len = tokens[v2].offset - k2_start;
+						std::ptrdiff_t const k1_start = std::ptrdiff_t(tokens[k1].offset) + tokens[k1].start_offset();
+						std::ptrdiff_t const k1_len = std::ptrdiff_t(tokens[v1].offset) - k1_start;
+						std::ptrdiff_t const k2_start = std::ptrdiff_t(tokens[k2].offset) + tokens[k2].start_offset();
+						std::ptrdiff_t const k2_len = std::ptrdiff_t(tokens[v2].offset) - k2_start;
 
-						int const min_len = std::min(k1_len, k2_len);
+						std::ptrdiff_t const min_len = std::min(k1_len, k2_len);
 
 						int cmp = std::memcmp(m_buffer + k1_start, m_buffer + k2_start, std::size_t(min_len));
 						if (cmp > 0 || (cmp == 0 && k1_len > k2_len))
@@ -947,6 +949,8 @@ namespace aux {
 						TORRENT_FAIL_BDECODE(bdecode_errors::unexpected_eof);
 					if (len < 0)
 						TORRENT_FAIL_BDECODE(bdecode_errors::overflow);
+					if (len > bdecode_token::max_string_length)
+						TORRENT_FAIL_BDECODE(bdecode_errors::limit_exceeded);
 
 					// skip ':'
 					++start;
@@ -1010,7 +1014,7 @@ done:
 
 		ret.m_token_idx = 0;
 		ret.m_buffer = orig_start;
-		ret.m_buffer_size = int(start - orig_start);
+		ret.m_buffer_size = start - orig_start;
 		ret.m_root_tokens = ret.m_tokens.data();
 
 		return ret;

@@ -14,6 +14,7 @@ see LICENSE file.
 #define TORRENT_BDECODE_HPP
 
 #include <vector>
+#include <limits>
 #include <string>
 #include <cstdint>
 #include <cstddef>
@@ -155,16 +156,24 @@ struct bdecode_token
 	enum type_t : std::uint8_t
 	{ none, dict, list, string, integer, long_string, end };
 
+	// offsets are 64 bits wide, so a buffer is only limited by memory. The
+	// resume data of a v2 torrent holds 32 bytes per 16 kiB block, i.e. 0.2%
+	// of its size, so 29 bits (512 MiB) failed torrents over about 256 GiB.
+	// see https://github.com/arvidn/libtorrent/issues/8012
+	static constexpr std::int64_t max_offset = std::numeric_limits<std::int64_t>::max();
+
+	// a single string must fit the int spans of the accessors
+	static constexpr std::int64_t max_string_length = std::numeric_limits<int>::max();
+
 	enum limits_t
 	{
-		max_offset = (1 << 29) - 1,
 		max_next_item = (1 << 29) - 1,
 		short_string_max_header = (1 << 3) - 1 + 2,
 		long_string_max_header = 8 + (1 << 3) - 1 + 2
 	};
 
 	bdecode_token(std::ptrdiff_t off, bdecode_token::type_t t)
-		: offset(std::uint32_t(off))
+		: offset(std::uint64_t(off))
 		, type(t)
 		, next_item(0)
 		, header(0)
@@ -178,7 +187,7 @@ struct bdecode_token
 
 	bdecode_token(std::ptrdiff_t const off, std::uint32_t const next
 		, bdecode_token::type_t const t, std::uint32_t const header_size = 0)
-		: offset(std::uint32_t(off))
+		: offset(std::uint64_t(off))
 		, type(t == string && header_size > aux::bdecode_token::short_string_max_header ? long_string : t)
 		, next_item(next)
 		, header(type == string ? std::uint32_t(header_size - 2)
@@ -207,7 +216,7 @@ struct bdecode_token
 	}
 
 	// offset into the bdecoded buffer where this node is
-	std::uint32_t offset:29;
+	std::uint64_t offset;
 
 	// one of type_t enums
 	std::uint32_t type:3;
@@ -392,7 +401,7 @@ struct TORRENT_EXPORT bdecode_node
 
 private:
 	bdecode_node(aux::bdecode_token const* tokens, char const* buf
-		, int len, int idx);
+		, std::ptrdiff_t len, int idx);
 
 	// if this is the root node, that owns all the tokens, they live in this
 	// vector. If this is a sub-node, this field is not used, instead the
@@ -405,7 +414,7 @@ private:
 
 	// this points to the original buffer that was parsed
 	char const* m_buffer = nullptr;
-	int m_buffer_size = 0;
+	std::ptrdiff_t m_buffer_size = 0;
 
 	// this is the index into m_root_tokens that this node refers to
 	// for the root node, it's 0. -1 means uninitialized.

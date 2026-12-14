@@ -261,19 +261,6 @@ TORRENT_TEST(close_overflow_length_prefix)
 	std::printf("%s\n", print_entry(e).c_str());
 }
 
-// test strings with overflow (more than 8 digits)
-TORRENT_TEST(overflow_length_prefix2)
-{
-	char b[] = "199999999:foobar";
-	error_code ec;
-	int pos;
-	// pretend that we have a large buffer like that
-	bdecode_node e = bdecode({b, 999999999}, ec, &pos);
-	TEST_EQUAL(pos, 0);
-	TEST_EQUAL(ec, error_code(bdecode_errors::limit_exceeded));
-	std::printf("%s\n", print_entry(e).c_str());
-}
-
 TORRENT_TEST(leading_zero_length_prefix)
 {
 	{
@@ -711,17 +698,6 @@ TORRENT_TEST(string_ptr)
 	TEST_EQUAL(e.list_at(0).type(), bdecode_node::string_t);
 	TEST_EQUAL(e.list_at(0).string_ptr(), b + 3);
 	TEST_EQUAL(e.list_at(0).string_length(), 3);
-}
-
-// test exceeding buffer size limit
-TORRENT_TEST(exceed_buf_limit)
-{
-	char b[] = "l3:fooe";
-
-	error_code ec;
-	bdecode_node e = bdecode({b, 0x3fffffff}, ec);
-	TEST_EQUAL(ec, error_code(bdecode_errors::limit_exceeded));
-	std::printf("%s\n", print_entry(e).c_str());
 }
 
 // test parse_int
